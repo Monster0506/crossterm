@@ -81,7 +81,9 @@ pub(crate) fn handle_vt_key_release(
     }
 
     let ch = match key_event.u_char {
-        surrogate @ 0xD800..=0xDFFF => handle_surrogate(surrogate_buffer, surrogate)?,
+        surrogate @ HIGH_SURROGATE_FIRST..=LOW_SURROGATE_LAST => {
+            handle_surrogate(surrogate_buffer, surrogate)?
+        }
         scalar => std::char::from_u32(scalar as u32)?,
     };
     *surrogate_buffer = None;
@@ -134,7 +136,7 @@ pub(crate) fn suppress_alt_numpad_duplicate(
 }
 
 fn handle_surrogate(surrogate_buffer: &mut Option<u16>, new_surrogate: u16) -> Option<char> {
-    if new_surrogate < 0xDC00 {
+    if new_surrogate < LOW_SURROGATE_FIRST {
         // Discard any buffered surrogate value if another high surrogate comes.
         *surrogate_buffer = Some(new_surrogate);
         return None;
@@ -276,7 +278,7 @@ fn parse_key_event_record(key_event: &KeyEventRecord) -> Option<WindowsKeyEvent>
     if is_alt_code {
         let utf16 = key_event.u_char;
         match utf16 {
-            surrogate @ 0xD800..=0xDFFF => {
+            surrogate @ HIGH_SURROGATE_FIRST..=LOW_SURROGATE_LAST => {
                 return Some(WindowsKeyEvent::Surrogate(surrogate));
             }
             unicode_scalar_value => {
@@ -336,7 +338,7 @@ fn parse_key_event_record(key_event: &KeyEventRecord) -> Option<WindowsKeyEvent>
                         })
                         .map(KeyCode::Char)
                 }
-                surrogate @ 0xD800..=0xDFFF => {
+                surrogate @ HIGH_SURROGATE_FIRST..=LOW_SURROGATE_LAST => {
                     // The emoji panel and Windows Terminal paste send a press and a release for
                     // each UTF-16 code unit. Ignore the releases, otherwise each surrogate pairs
                     // with its own release and the character is lost.
@@ -494,6 +496,10 @@ fn parse_mouse_event_record(
         modifiers,
     }))
 }
+
+const HIGH_SURROGATE_FIRST: u16 = 0xD800;
+const LOW_SURROGATE_FIRST: u16 = 0xDC00;
+const LOW_SURROGATE_LAST: u16 = 0xDFFF;
 
 #[cfg(test)]
 mod tests {
